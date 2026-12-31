@@ -26,31 +26,33 @@ const setupForm = document.getElementById("setup-form");
 const topicSelect = document.getElementById("topic-select");
 const difficultySelect = document.getElementById("difficulty-select");
 const numQuestionsInput = document.getElementById("num-questions-input");
+const topicCards = document.querySelectorAll(".topic-card");
+const difficultyPills = document.querySelectorAll(".pill-btn");
 
+const themeToggleBtn = document.getElementById("theme-toggle-btn");
+const themeIconSun = document.getElementById("theme-icon-sun");
+const themeIconMoon = document.getElementById("theme-icon-moon");
+
+const quizQuestionCard = quizView.querySelector(".card");
 const progressLabel = document.getElementById("progress-label");
+const progressBarFill = document.getElementById("progress-bar-fill");
+const progressTrack = document.querySelector(".progress-track");
 const sessionTopicBadge = document.getElementById("session-topic-badge");
 const sessionDifficultyBadge = document.getElementById("session-difficulty-badge");
 const questionTypeBadge = document.getElementById("question-type-badge");
 const questionTextEl = document.getElementById("question-text");
 const answerInput = document.getElementById("answer-input");
-const inlineValidation = document.getElementById("inline-validation");
 
 const submitAnswerBtn = document.getElementById("submit-answer-btn");
 const skipQuestionBtn = document.getElementById("skip-question-btn");
-const nextQuestionBtn = document.getElementById("next-question-btn");
+const finishCard = document.getElementById("finish-card");
+const finishTestBtn = document.getElementById("finish-test-btn");
 const newSessionBtn = document.getElementById("new-session-btn");
-
-const feedbackCard = document.getElementById("feedback-card");
-const scoreBadge = document.getElementById("score-badge");
-const correctList = document.getElementById("correct-list");
-const missingList = document.getElementById("missing-list");
-const modelAnswerBox = document.getElementById("model-answer-box");
-const explanationText = document.getElementById("explanation-text");
-const tipsList = document.getElementById("tips-list");
 
 const summaryMeta = document.getElementById("summary-meta");
 const summaryScore = document.getElementById("summary-score");
 const summaryPercentage = document.getElementById("summary-percentage");
+const scoreRingProgress = document.getElementById("score-ring-progress");
 const weakAreasList = document.getElementById("weak-areas-list");
 const summaryBreakdown = document.getElementById("summary-breakdown");
 
@@ -137,7 +139,14 @@ function renderCurrentQuestion() {
   const session = state.session;
   const question = session.questions[state.currentIndex];
 
+  quizQuestionCard.classList.remove("hidden");
+  finishCard.classList.add("hidden");
+
   progressLabel.textContent = `Question ${state.currentIndex + 1} of ${session.questions.length}`;
+  const pct = Math.round(((state.currentIndex + 1) / session.questions.length) * 100);
+  if (progressBarFill) progressBarFill.style.width = `${pct}%`;
+  if (progressTrack) progressTrack.setAttribute("aria-valuenow", String(pct));
+
   sessionTopicBadge.textContent = session.topic;
   sessionDifficultyBadge.textContent = session.difficulty;
   questionTypeBadge.textContent = question.question_type;
@@ -148,36 +157,27 @@ function renderCurrentQuestion() {
   answerInput.classList.toggle("code-mode", question.question_type === "coding");
   answerInput.placeholder =
     question.question_type === "coding"
-      ? "Write your code solution here (evaluated by review only)..."
-      : "Type your explanation here...";
+      ? "Write your code solution here (evaluated after you finish the test)..."
+      : "Type your answer here (leave empty or click Skip to skip)...";
 
-  inlineValidation.classList.add("hidden");
   submitAnswerBtn.disabled = false;
   skipQuestionBtn.disabled = false;
-  feedbackCard.classList.add("hidden");
 }
 
-function renderFeedback(evaluation) {
-  const score = evaluation.score;
-  scoreBadge.textContent = `${score} / 10`;
-  scoreBadge.className = "score-pill";
-  if (score >= 7) scoreBadge.classList.add("good");
-  else if (score >= 4) scoreBadge.classList.add("mid");
-  else scoreBadge.classList.add("low");
+function showFinishCard() {
+  quizQuestionCard.classList.add("hidden");
+  finishCard.classList.remove("hidden");
+  finishTestBtn.disabled = false;
+}
 
-  renderList(correctList, evaluation.what_was_correct, "No correct points recorded.");
-  renderList(missingList, evaluation.what_was_missing, "Nothing major missing!");
-  modelAnswerBox.textContent = evaluation.model_answer;
-  explanationText.textContent = evaluation.explanation;
-  renderList(tipsList, evaluation.improvement_tips, "Keep practicing!");
-
-  const isLast = state.currentIndex === state.session.questions.length - 1;
-  nextQuestionBtn.textContent = isLast ? "View Summary" : "Next Question";
-
-  answerInput.disabled = true;
-  submitAnswerBtn.disabled = true;
-  skipQuestionBtn.disabled = true;
-  feedbackCard.classList.remove("hidden");
+function createBreakdownSection(titleText, contentNode) {
+  const sec = document.createElement("div");
+  sec.className = "breakdown-section";
+  const h5 = document.createElement("h5");
+  h5.textContent = titleText;
+  sec.appendChild(h5);
+  sec.appendChild(contentNode);
+  return sec;
 }
 
 function renderSummary(summary) {
@@ -185,35 +185,144 @@ function renderSummary(summary) {
   summaryScore.textContent = `${summary.total_score} / ${summary.max_score}`;
   summaryPercentage.textContent = `${summary.percentage}%`;
 
+  if (scoreRingProgress) {
+    const circumference = 2 * Math.PI * 52;
+    const clamped = Math.max(0, Math.min(100, summary.percentage));
+    const offset = circumference - (clamped / 100) * circumference;
+    scoreRingProgress.style.strokeDashoffset = String(offset);
+    if (clamped >= 70) scoreRingProgress.style.stroke = "var(--success)";
+    else if (clamped >= 40) scoreRingProgress.style.stroke = "var(--warning)";
+    else scoreRingProgress.style.stroke = "var(--primary)";
+  }
+
   renderList(weakAreasList, summary.weak_areas, "Great job! No major weak areas detected.");
 
   summaryBreakdown.innerHTML = "";
-  summary.questions.forEach((q) => {
-    const item = document.createElement("div");
+  summary.questions.forEach((q, idx) => {
+    const item = document.createElement("details");
     item.className = "breakdown-item";
+    if (idx === 0) item.open = true;
 
-    const top = document.createElement("div");
-    top.className = "breakdown-top";
+    const summaryEl = document.createElement("summary");
+    summaryEl.className = "breakdown-summary";
+
+    const left = document.createElement("div");
+    left.className = "breakdown-summary-left";
 
     const title = document.createElement("span");
-    title.textContent = `Q${q.question_order} (${q.question_type})${q.is_skipped ? " — Skipped" : ""}`;
+    title.textContent = `Q${q.question_order} (${q.question_type.toUpperCase()})`;
 
-    const score = document.createElement("span");
-    score.textContent = `${q.score} / 10`;
+    const scorePill = document.createElement("span");
+    scorePill.className = "score-pill";
+    if (q.is_skipped) {
+      scorePill.classList.add("mid");
+      scorePill.textContent = "Skipped (0 / 10)";
+    } else {
+      scorePill.textContent = `${q.score} / 10`;
+      if (q.score >= 7) scorePill.classList.add("good");
+      else if (q.score >= 4) scorePill.classList.add("mid");
+      else scorePill.classList.add("low");
+    }
 
-    top.appendChild(title);
-    top.appendChild(score);
+    left.appendChild(title);
+    left.appendChild(scorePill);
 
-    const text = document.createElement("p");
-    text.textContent = q.question_text;
+    const chevron = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    chevron.setAttribute("viewBox", "0 0 24 24");
+    chevron.setAttribute("fill", "none");
+    chevron.setAttribute("stroke", "currentColor");
+    chevron.setAttribute("stroke-width", "2");
+    chevron.setAttribute("class", "chevron-icon");
+    chevron.innerHTML = '<polyline points="6 9 12 15 18 9"></polyline>';
 
-    item.appendChild(top);
-    item.appendChild(text);
+    summaryEl.appendChild(left);
+    summaryEl.appendChild(chevron);
+
+    const body = document.createElement("div");
+    body.className = "breakdown-body";
+
+    const qText = document.createElement("p");
+    qText.className = "breakdown-question";
+    qText.textContent = q.question_text;
+    body.appendChild(qText);
+
+    // My Answer
+    let myAnswerNode;
+    if (q.is_skipped) {
+      myAnswerNode = document.createElement("p");
+      myAnswerNode.className = "skipped-note";
+      myAnswerNode.textContent = "Skipped (no answer submitted)";
+    } else {
+      myAnswerNode = document.createElement("pre");
+      myAnswerNode.className = "user-answer-box";
+      myAnswerNode.textContent = q.user_answer;
+    }
+    body.appendChild(createBreakdownSection("My Answer", myAnswerNode));
+
+    // Missing Points
+    const missingUl = document.createElement("ul");
+    renderList(missingUl, q.what_was_missing, "Nothing major missing!");
+    body.appendChild(createBreakdownSection("Missing Points", missingUl));
+
+    // Model Answer
+    const modelPre = document.createElement("pre");
+    modelPre.className = "model-answer";
+    modelPre.textContent = q.model_answer;
+    body.appendChild(createBreakdownSection("Model Answer", modelPre));
+
+    // Improvement Tips
+    const tipsUl = document.createElement("ul");
+    renderList(tipsUl, q.improvement_tips, "Keep practicing!");
+    body.appendChild(createBreakdownSection("Improvement Tips", tipsUl));
+
+    item.appendChild(summaryEl);
+    item.appendChild(body);
     summaryBreakdown.appendChild(item);
   });
 
   showView("summary");
 }
+
+// Theme initialization & toggle
+function applyTheme(theme) {
+  document.documentElement.setAttribute("data-theme", theme);
+  localStorage.setItem("theme", theme);
+  const isDark = theme === "dark";
+  themeIconSun.classList.toggle("hidden", !isDark);
+  themeIconMoon.classList.toggle("hidden", isDark);
+}
+
+applyTheme(localStorage.getItem("theme") || "light");
+
+themeToggleBtn.addEventListener("click", () => {
+  const current = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+  applyTheme(current === "dark" ? "light" : "dark");
+});
+
+// Home screen topic cards & difficulty pills
+topicCards.forEach((card) => {
+  card.addEventListener("click", () => {
+    topicCards.forEach((c) => {
+      c.classList.remove("active");
+      c.setAttribute("aria-checked", "false");
+    });
+    card.classList.add("active");
+    card.setAttribute("aria-checked", "true");
+    topicSelect.value = card.dataset.topic;
+  });
+});
+
+difficultyPills.forEach((pill) => {
+  pill.addEventListener("click", () => {
+    difficultyPills.forEach((p) => {
+      p.classList.remove("active");
+      p.setAttribute("aria-checked", "false");
+    });
+    pill.classList.add("active");
+    pill.setAttribute("aria-checked", "true");
+    difficultySelect.value = pill.dataset.difficulty;
+  });
+});
 
 // Event listeners
 errorClose.addEventListener("click", hideError);
@@ -257,70 +366,86 @@ setupForm.addEventListener("submit", async (e) => {
   }
 });
 
-async function handleSubmission(skip) {
+async function saveAndAdvance(skip) {
   if (state.isSubmitting) return;
   hideError();
-  inlineValidation.classList.add("hidden");
 
   const userAnswer = answerInput.value.trim();
-  if (!skip && !userAnswer) {
-    inlineValidation.textContent = "Please enter an answer before submitting, or click Skip Question.";
-    inlineValidation.classList.remove("hidden");
-    return;
-  }
-
+  const effectiveSkip = skip || !userAnswer;
   const question = state.session.questions[state.currentIndex];
+
   state.isSubmitting = true;
   submitAnswerBtn.disabled = true;
   skipQuestionBtn.disabled = true;
-  showLoading(skip ? "Generating model answer..." : "Evaluating your answer...");
+  showLoading("Saving your answer...");
 
-  let succeeded = false;
   try {
-    const evaluation = await apiRequest(
+    await apiRequest(
       `/api/sessions/${state.session.id}/questions/${question.id}/answer`,
       {
         method: "POST",
-        body: JSON.stringify({ user_answer: userAnswer, skip }),
+        body: JSON.stringify({
+          user_answer: effectiveSkip ? "" : userAnswer,
+          skip: effectiveSkip,
+        }),
       }
     );
-    succeeded = true;
-    renderFeedback(evaluation);
+
+    if (state.currentIndex < state.session.questions.length - 1) {
+      state.currentIndex += 1;
+      renderCurrentQuestion();
+    } else {
+      showFinishCard();
+    }
   } catch (err) {
-    // Keep the typed answer in the box and offer a Retry button
-    showError(err.message, () => handleSubmission(skip));
+    showError(err.message, () => saveAndAdvance(skip));
   } finally {
     state.isSubmitting = false;
-    if (!succeeded) {
-      submitAnswerBtn.disabled = false;
-      skipQuestionBtn.disabled = false;
-    }
+    submitAnswerBtn.disabled = false;
+    skipQuestionBtn.disabled = false;
     hideLoading();
   }
 }
 
-submitAnswerBtn.addEventListener("click", () => handleSubmission(false));
-skipQuestionBtn.addEventListener("click", () => handleSubmission(true));
-
-nextQuestionBtn.addEventListener("click", async () => {
+async function evaluateRemainingAndFinish() {
+  if (state.isSubmitting) return;
   hideError();
-  const isLast = state.currentIndex === state.session.questions.length - 1;
-  if (!isLast) {
-    state.currentIndex += 1;
-    renderCurrentQuestion();
-    return;
-  }
 
-  showLoading("Calculating your final score and weak areas...");
+  state.isSubmitting = true;
+  finishTestBtn.disabled = true;
+
+  const total = state.session.questions.length;
+  showLoading(`Evaluating answers... (0 / ${total} completed)`);
+
   try {
+    let remaining = total;
+    while (remaining > 0) {
+      const progress = await apiRequest(`/api/sessions/${state.session.id}/evaluate-batch`, {
+        method: "POST",
+        body: JSON.stringify({ batch_size: 3 }),
+      });
+      remaining = progress.remaining_count;
+      const done = progress.total_questions - remaining;
+      showLoading(`Evaluating answers... (${done} / ${progress.total_questions} completed)`);
+      if (progress.evaluated_count === 0 && remaining === 0) break;
+    }
+
+    showLoading("Preparing your final summary...");
     const summary = await apiRequest(`/api/sessions/${state.session.id}/summary`);
     renderSummary(summary);
   } catch (err) {
-    showError(err.message);
+    // All saved answers and already-completed batches remain in SQLite; Retry evaluates only remaining
+    showError(err.message, evaluateRemainingAndFinish);
   } finally {
+    state.isSubmitting = false;
+    finishTestBtn.disabled = false;
     hideLoading();
   }
-});
+}
+
+submitAnswerBtn.addEventListener("click", () => saveAndAdvance(false));
+skipQuestionBtn.addEventListener("click", () => saveAndAdvance(true));
+finishTestBtn.addEventListener("click", evaluateRemainingAndFinish);
 
 newSessionBtn.addEventListener("click", () => {
   hideError();
@@ -367,7 +492,16 @@ function renderDashboard(stats, sessions) {
 
   historyList.innerHTML = "";
   if (!sessions || sessions.length === 0) {
-    historyList.innerHTML = '<p class="empty-state">No practice sessions yet. Start one in the Practice tab!</p>';
+    historyList.innerHTML = `
+      <div class="empty-box">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+          <polyline points="14 2 14 8 20 8"></polyline>
+          <line x1="16" y1="13" x2="8" y2="13"></line>
+          <line x1="16" y1="17" x2="8" y2="17"></line>
+        </svg>
+        <p>No practice sessions yet. Start your first test in the Practice tab!</p>
+      </div>`;
     return;
   }
 
@@ -436,13 +570,12 @@ async function openSavedSession(sessionMeta) {
     const fullSession = await apiRequest(`/api/sessions/${sessionMeta.id}`);
     state.session = fullSession;
     const firstUnanswered = fullSession.questions.findIndex((q) => !q.is_answered && !q.is_skipped);
+    showView("quiz");
     if (firstUnanswered === -1) {
-      const summary = await apiRequest(`/api/sessions/${sessionMeta.id}/summary`);
-      renderSummary(summary);
+      showFinishCard();
     } else {
       state.currentIndex = firstUnanswered;
       renderCurrentQuestion();
-      showView("quiz");
     }
   } catch (err) {
     showError(err.message);

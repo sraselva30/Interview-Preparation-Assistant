@@ -4,18 +4,41 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AI Interview Preparation Assistant</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+    rel="stylesheet"
+  />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
   <div class="app-shell">
     <header class="app-header">
-      <div class="brand">
-        <h1>AI Interview Preparation Assistant</h1>
-        <p class="subtitle">Practice technical theory &amp; coding questions with instant AI review</p>
+      <div class="header-top">
+        <div class="brand">
+          <h1>AI Interview Prep</h1>
+          <p class="subtitle">Focused technical practice with instant AI review</p>
+        </div>
+        <button
+          id="theme-toggle-btn"
+          type="button"
+          class="theme-toggle"
+          aria-label="Toggle dark mode"
+          title="Toggle light/dark theme"
+        >
+          <svg id="theme-icon-sun" class="icon-svg hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg id="theme-icon-moon" class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
       </div>
       <nav class="nav-tabs" aria-label="Main navigation">
         <button id="nav-practice-btn" type="button" class="nav-tab active">Practice</button>
-        <button id="nav-history-btn" type="button" class="nav-tab">History &amp; Dashboard</button>
+        <button id="nav-history-btn" type="button" class="nav-tab">History</button>
       </nav>
     </header>
 
@@ -35,143 +58,171 @@
     </div>
 
     <main>
-      <!-- 1. SETUP VIEW -->
-      <section id="setup-view" class="card">
-        <h2>Start a Practice Session</h2>
+      <!-- 1. HOME / SETUP VIEW -->
+      <section id="setup-view" class="card home-card">
+        <div class="section-intro">
+          <h2>Choose Your Practice Session</h2>
+          <p class="subtitle">Pick a topic, set the difficulty, and test your knowledge at your own pace.</p>
+        </div>
+
         <form id="setup-form" class="form-grid">
-          <div class="form-group">
-            <label for="topic-select">Topic</label>
-            <select id="topic-select" required>
-              <option value="Python">Python</option>
-              <option value="Java">Java</option>
-              <option value="SQL">SQL</option>
-              <option value="HTML">HTML</option>
-              <option value="AI and Machine Learning">AI and Machine Learning</option>
-            </select>
-          </div>
+          <input type="hidden" id="topic-select" value="Python" />
+          <input type="hidden" id="difficulty-select" value="Medium" />
 
           <div class="form-group">
-            <label for="difficulty-select">Difficulty</label>
-            <select id="difficulty-select" required>
-              <option value="Easy">Easy</option>
-              <option value="Medium" selected>Medium</option>
-              <option value="Hard">Hard</option>
-            </select>
+            <label id="topic-group-label">Topic</label>
+            <div class="topic-grid" role="radiogroup" aria-labelledby="topic-group-label">
+              <button type="button" class="topic-card active" data-topic="Python" role="radio" aria-checked="true">
+                <span class="topic-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
+                </span>
+                <span class="topic-name">Python</span>
+              </button>
+
+              <button type="button" class="topic-card" data-topic="Java" role="radio" aria-checked="false">
+                <span class="topic-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8h1a4 4 0 0 1 0 8h-1"></path><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"></path><line x1="6" y1="1" x2="6" y2="4"></line><line x1="10" y1="1" x2="10" y2="4"></line><line x1="14" y1="1" x2="14" y2="4"></line></svg>
+                </span>
+                <span class="topic-name">Java</span>
+              </button>
+
+              <button type="button" class="topic-card" data-topic="SQL" role="radio" aria-checked="false">
+                <span class="topic-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg>
+                </span>
+                <span class="topic-name">SQL</span>
+              </button>
+
+              <button type="button" class="topic-card" data-topic="HTML" role="radio" aria-checked="false">
+                <span class="topic-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="9" y1="20" x2="9" y2="9"></line></svg>
+                </span>
+                <span class="topic-name">HTML</span>
+              </button>
+
+              <button type="button" class="topic-card" data-topic="AI and Machine Learning" role="radio" aria-checked="false">
+                <span class="topic-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a4 4 0 0 1 4 4v2a4 4 0 0 1-8 0V6a4 4 0 0 1 4-4z"></path><path d="M16 14a4 4 0 0 1 4 4v2H4v-2a4 4 0 0 1 4-4"></path><circle cx="12" cy="11" r="1"></circle></svg>
+                </span>
+                <span class="topic-name">AI &amp; ML</span>
+              </button>
+            </div>
           </div>
 
-          <div class="form-group">
-            <label for="num-questions-input">Number of Questions (1–10)</label>
-            <input id="num-questions-input" type="number" min="1" max="10" value="3" required />
+          <div class="setup-row">
+            <div class="form-group">
+              <label id="difficulty-group-label">Difficulty</label>
+              <div class="difficulty-pills" role="radiogroup" aria-labelledby="difficulty-group-label">
+                <button type="button" class="pill-btn" data-difficulty="Easy" role="radio" aria-checked="false">Easy</button>
+                <button type="button" class="pill-btn active" data-difficulty="Medium" role="radio" aria-checked="true">Medium</button>
+                <button type="button" class="pill-btn" data-difficulty="Hard" role="radio" aria-checked="false">Hard</button>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="num-questions-input">Questions (1–10)</label>
+              <input id="num-questions-input" type="number" min="1" max="10" value="3" required />
+            </div>
           </div>
 
           <div class="form-actions">
-            <button type="submit" class="btn btn-primary btn-full">Start Interview</button>
+            <button type="submit" class="btn btn-primary btn-full btn-lg">Start Test</button>
           </div>
         </form>
       </section>
 
-      <!-- 2. INTERVIEW / QUESTION VIEW -->
+      <!-- 2. TEST VIEW -->
       <section id="quiz-view" class="hidden">
-        <div class="card">
-          <div class="quiz-meta">
-            <span id="progress-label" class="badge badge-neutral">Question 1 of 3</span>
-            <div class="badge-group">
-              <span id="session-topic-badge" class="badge badge-info">Python</span>
-              <span id="session-difficulty-badge" class="badge badge-info">Medium</span>
-              <span id="question-type-badge" class="badge badge-type">theory</span>
+        <div class="card test-card">
+          <div class="progress-wrapper">
+            <div class="quiz-meta">
+              <span id="progress-label" class="progress-title">Question 1 of 3</span>
+              <div class="badge-group">
+                <span id="session-topic-badge" class="badge badge-info">Python</span>
+                <span id="session-difficulty-badge" class="badge badge-info">Medium</span>
+                <span id="question-type-badge" class="badge badge-type">theory</span>
+              </div>
+            </div>
+            <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div id="progress-bar-fill" class="progress-fill"></div>
             </div>
           </div>
 
           <h2 id="question-text" class="question-text"></h2>
 
           <div id="answer-section">
-            <label for="answer-input" class="sr-only">Your Answer</label>
+            <label for="answer-input" class="answer-label">Your Answer</label>
             <textarea
               id="answer-input"
-              rows="7"
+              rows="9"
               placeholder="Type your answer or code here..."
             ></textarea>
             <p id="inline-validation" class="field-error hidden"></p>
 
-            <div class="button-row">
-              <button id="submit-answer-btn" type="button" class="btn btn-primary">
-                Submit Answer
-              </button>
+            <div class="button-row test-actions">
               <button id="skip-question-btn" type="button" class="btn btn-secondary">
-                Skip Question
+                Skip
+              </button>
+              <button id="submit-answer-btn" type="button" class="btn btn-primary">
+                Submit
               </button>
             </div>
           </div>
         </div>
 
-        <!-- Feedback Card (hidden until user submits or skips) -->
-        <div id="feedback-card" class="card feedback-card hidden">
-          <div class="feedback-header">
-            <h3>AI Evaluation</h3>
-            <span id="score-badge" class="score-pill">0 / 10</span>
+        <!-- Shown after the last question is saved -->
+        <div id="finish-card" class="card finish-card hidden">
+          <div class="finish-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
           </div>
-
-          <div class="feedback-grid">
-            <div class="feedback-block">
-              <h4 class="text-success">What Was Correct</h4>
-              <ul id="correct-list"></ul>
-            </div>
-
-            <div class="feedback-block">
-              <h4 class="text-warning">What Was Missing</h4>
-              <ul id="missing-list"></ul>
-            </div>
-          </div>
-
-          <div class="feedback-block">
-            <h4>Model Answer</h4>
-            <pre id="model-answer-box" class="model-answer"></pre>
-          </div>
-
-          <div class="feedback-block">
-            <h4>Explanation</h4>
-            <p id="explanation-text"></p>
-          </div>
-
-          <div class="feedback-block">
-            <h4>Improvement Tips</h4>
-            <ul id="tips-list"></ul>
-          </div>
-
-          <div class="button-row right">
-            <button id="next-question-btn" type="button" class="btn btn-primary">
-              Next Question
+          <h2>All Questions Answered</h2>
+          <p class="subtitle">
+            Your answers are saved safely. Click <strong>Finish Test</strong> to grade your responses and view your full breakdown.
+          </p>
+          <div class="button-row">
+            <button id="finish-test-btn" type="button" class="btn btn-primary btn-lg btn-full">
+              Finish Test
             </button>
           </div>
         </div>
       </section>
 
-      <!-- 3. SUMMARY VIEW -->
+      <!-- 3. RESULT / SUMMARY VIEW -->
       <section id="summary-view" class="card hidden">
-        <div class="summary-header">
-          <div>
-            <h2>Session Summary</h2>
-            <p id="summary-meta" class="subtitle"></p>
+        <div class="result-hero">
+          <div class="score-circle-wrap" aria-label="Total score">
+            <svg class="score-circle-svg" viewBox="0 0 120 120">
+              <circle class="score-circle-bg" cx="60" cy="60" r="52"></circle>
+              <circle id="score-ring-progress" class="score-circle-fg" cx="60" cy="60" r="52"></circle>
+            </svg>
+            <div class="score-circle-text">
+              <span id="summary-percentage" class="circle-pct">0%</span>
+            </div>
           </div>
-          <div class="total-score-box">
-            <span id="summary-score" class="big-score">0 / 0</span>
-            <span id="summary-percentage" class="percentage-label">0%</span>
+
+          <div class="result-hero-info">
+            <h2>Test Results</h2>
+            <p id="summary-meta" class="subtitle"></p>
+            <p class="result-points">Score: <strong id="summary-score">0 / 0</strong></p>
           </div>
         </div>
 
-        <div class="feedback-block">
-          <h4>Areas to Improve</h4>
+        <div class="weak-callout">
+          <h3>Areas to Improve</h3>
           <ul id="weak-areas-list"></ul>
         </div>
 
         <div class="feedback-block">
-          <h4>Question Breakdown</h4>
+          <div class="breakdown-header">
+            <h3>Question-by-Question Review</h3>
+            <span class="subtitle">Click any question to expand</span>
+          </div>
           <div id="summary-breakdown" class="breakdown-list"></div>
         </div>
 
         <div class="button-row">
-          <button id="new-session-btn" type="button" class="btn btn-primary btn-full">
-            Start New Interview
+          <button id="new-session-btn" type="button" class="btn btn-primary btn-lg btn-full">
+            Start New Test
           </button>
         </div>
       </section>

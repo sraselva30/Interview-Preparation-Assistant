@@ -2,10 +2,12 @@ import json
 from fastapi import APIRouter, HTTPException
 
 from backend.database import db_session
-from backend.llm_service import evaluate_answer
+from backend.llm_service import evaluate_questions_batch
 from backend.schemas import (
-    EvaluationOut,
+    EvaluateBatchOut,
+    EvaluateBatchRequest,
     QuestionSummaryItem,
+    SaveAnswerOut,
     SessionSummaryOut,
     SubmitAnswerRequest,
 )
@@ -13,92 +15,161 @@ from backend.schemas import (
 router = APIRouter(prefix="/api/sessions", tags=["evaluation"])
 
 
-@router.post("/{session_id}/questions/{question_id}/answer", response_model=EvaluationOut)
-def submit_answer(
+@router.post("/{session_id}/questions/{question_id}/answer", response_model=SaveAnswerOut)
+def save_answer(
     session_id: int,
     question_id: int,
     payload: SubmitAnswerRequest,
-) -> EvaluationOut:
-    """Evaluate a student's answer (or skip) by AI review only, save to SQLite, and return feedback."""
+) -> SaveAnswerOut:
+    """Save the student's answer (or mark skipped) in SQLite without evaluating yet."""
     cleaned_answer = payload.user_answer.strip()
-    if not payload.skip and not cleaned_answer:
-        raise HTTPException(
-            status_code=400,
-            detail="Please enter an answer before submitting, or click Skip.",
-        )
+    is_skipped = payload.skip or not cleaned_answer
+    saved_text = "" if is_skipped else cleaned_answer
 
     with db_session() as conn:
         session_row = conn.execute(
-            "SELECT id, topic, difficulty FROM sessions WHERE id = ?",
+            "SELECT id FROM sessions WHERE id = ?",
             (session_id,),
         ).fetchone()
         if session_row is None:
             raise HTTPException(status_code=404, detail="Session not found.")
 
         question_row = conn.execute(
-            "SELECT id, question_type, question_text FROM questions WHERE id = ? AND session_id = ?",
+            "SELECT id FROM questions WHERE id = ? AND session_id = ?",
             (question_id, session_id),
         ).fetchone()
         if question_row is None:
             raise HTTPException(status_code=404, detail="Question not found in this session.")
 
-        existing = conn.execute(
-            "SELECT id FROM answers WHERE question_id = ?",
-            (question_id,),
-        ).fetchone()
-        if existing is not None:
-            raise HTTPException(
-                status_code=409,
-                detail="This question has already been answered or skipped.",
-            )
-
-    evaluation = evaluate_answer(
-        topic=session_row["topic"],
-        difficulty=session_row["difficulty"],
-        question_type=question_row["question_type"],
-        question_text=question_row["question_text"],
-        user_answer="" if payload.skip else cleaned_answer,
-        is_skipped=payload.skip,
-    )
-
-    with db_session() as conn:
         conn.execute(
             """
             INSERT INTO answers (
                 question_id, session_id, user_answer, is_skipped, score,
-                what_was_correct, what_was_missing, model_answer, explanation, improvement_tips
+                what_was_correct, what_was_missing, model_answer, explanation,
+                improvement_tips, is_evaluated
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, 0, '[]', '[]', '', '', '[]', 0)
+            ON CONFLICT(question_id) DO UPDATE SET
+                user_answer = excluded.user_answer,
+                is_skipped = excluded.is_skipped,
+                score = 0,
+                is_evaluated = 0
             """,
-            (
-                question_id,
-                session_id,
-                "" if payload.skip else cleaned_answer,
-                1 if payload.skip else 0,
-                evaluation.score,
-                json.dumps(evaluation.what_was_correct),
-                json.dumps(evaluation.what_was_missing),
-                evaluation.model_answer,
-                evaluation.explanation,
-                json.dumps(evaluation.improvement_tips),
-            ),
+            (question_id, session_id, saved_text, 1 if is_skipped else 0),
         )
 
-    return EvaluationOut(
-        user_answer="" if payload.skip else cleaned_answer,
-        is_skipped=payload.skip,
-        score=evaluation.score,
-        what_was_correct=evaluation.what_was_correct,
-        what_was_missing=evaluation.what_was_missing,
-        model_answer=evaluation.model_answer,
-        explanation=evaluation.explanation,
-        improvement_tips=evaluation.improvement_tips,
+    return SaveAnswerOut(
+        question_id=question_id,
+        saved=True,
+        is_skipped=is_skipped,
+    )
+
+
+@router.post("/{session_id}/evaluate-batch", response_model=EvaluateBatchOut)
+def evaluate_batch(
+    session_id: int,
+    payload: EvaluateBatchRequest,
+) -> EvaluateBatchOut:
+    """Evaluate the next batch (3-4) of unevaluated questions and save results to SQLite."""
+    with db_session() as conn:
+        session_row = conn.execute(
+            "SELECT id, topic, difficulty, num_questions FROM sessions WHERE id = ?",
+            (session_id,),
+        ).fetchone()
+        if session_row is None:
+            raise HTTPException(status_code=404, detail="Session not found.")
+
+        # Ensure any unanswered question is recorded as skipped (score 0)
+        unanswered = conn.execute(
+            """
+            SELECT q.id
+            FROM questions q
+            LEFT JOIN answers a ON a.question_id = q.id
+            WHERE q.session_id = ? AND a.id IS NULL
+            """,
+            (session_id,),
+        ).fetchall()
+        for row in unanswered:
+            conn.execute(
+                """
+                INSERT INTO answers (
+                    question_id, session_id, user_answer, is_skipped, score,
+                    what_was_correct, what_was_missing, model_answer, explanation,
+                    improvement_tips, is_evaluated
+                )
+                VALUES (?, ?, '', 1, 0, '[]', '[]', '', '', '[]', 0)
+                """,
+                (row["id"], session_id),
+            )
+
+        pending_rows = conn.execute(
+            """
+            SELECT
+                q.id AS question_id,
+                q.question_type,
+                q.question_text,
+                a.user_answer,
+                a.is_skipped
+            FROM questions q
+            JOIN answers a ON a.question_id = q.id
+            WHERE q.session_id = ? AND a.is_evaluated = 0
+            ORDER BY q.question_order ASC
+            """,
+            (session_id,),
+        ).fetchall()
+
+    total_questions = session_row["num_questions"]
+    if not pending_rows:
+        return EvaluateBatchOut(
+            evaluated_count=0,
+            remaining_count=0,
+            total_questions=total_questions,
+        )
+
+    batch = [dict(r) for r in pending_rows[: payload.batch_size]]
+    evaluations = evaluate_questions_batch(
+        topic=session_row["topic"],
+        difficulty=session_row["difficulty"],
+        items=batch,
+    )
+
+    with db_session() as conn:
+        for qid, ev in evaluations.items():
+            conn.execute(
+                """
+                UPDATE answers
+                SET score = ?,
+                    what_was_correct = ?,
+                    what_was_missing = ?,
+                    model_answer = ?,
+                    explanation = ?,
+                    improvement_tips = ?,
+                    is_evaluated = 1
+                WHERE question_id = ? AND session_id = ?
+                """,
+                (
+                    ev.score,
+                    json.dumps(ev.what_was_correct),
+                    json.dumps(ev.what_was_missing),
+                    ev.model_answer,
+                    ev.explanation,
+                    json.dumps(ev.improvement_tips),
+                    qid,
+                    session_id,
+                ),
+            )
+
+    remaining = max(0, len(pending_rows) - len(batch))
+    return EvaluateBatchOut(
+        evaluated_count=len(batch),
+        remaining_count=remaining,
+        total_questions=total_questions,
     )
 
 
 @router.get("/{session_id}/summary", response_model=SessionSummaryOut)
 def get_session_summary(session_id: int) -> SessionSummaryOut:
-    """Compute total score and weak areas, mark session completed, and return summary."""
+    """Compute total score and weak areas, mark session completed, and return full breakdown."""
     with db_session() as conn:
         session_row = conn.execute(
             "SELECT id, topic, difficulty, num_questions, max_score, status FROM sessions WHERE id = ?",
@@ -114,9 +185,15 @@ def get_session_summary(session_id: int) -> SessionSummaryOut:
                 q.question_order,
                 q.question_type,
                 q.question_text,
+                a.user_answer,
                 a.is_skipped,
                 a.score,
-                a.what_was_missing
+                a.what_was_correct,
+                a.what_was_missing,
+                a.model_answer,
+                a.explanation,
+                a.improvement_tips,
+                a.is_evaluated
             FROM questions q
             LEFT JOIN answers a ON a.question_id = q.id
             WHERE q.session_id = ?
@@ -125,10 +202,10 @@ def get_session_summary(session_id: int) -> SessionSummaryOut:
             (session_id,),
         ).fetchall()
 
-        if any(row["score"] is None for row in rows):
+        if any(row["is_evaluated"] != 1 for row in rows):
             raise HTTPException(
                 status_code=400,
-                detail="Please answer or skip all questions before viewing the summary.",
+                detail="Please finish evaluating all questions before viewing the summary.",
             )
 
         total_score = float(sum(row["score"] for row in rows))
@@ -139,17 +216,25 @@ def get_session_summary(session_id: int) -> SessionSummaryOut:
         question_items: list[QuestionSummaryItem] = []
 
         for row in rows:
+            correct = json.loads(row["what_was_correct"])
             missing = json.loads(row["what_was_missing"])
+            tips = json.loads(row["improvement_tips"])
             is_skipped = bool(row["is_skipped"])
+
             question_items.append(
                 QuestionSummaryItem(
                     question_id=row["question_id"],
                     question_order=row["question_order"],
                     question_type=row["question_type"],
                     question_text=row["question_text"],
+                    user_answer=row["user_answer"],
                     is_skipped=is_skipped,
                     score=row["score"],
+                    what_was_correct=correct,
                     what_was_missing=missing,
+                    model_answer=row["model_answer"],
+                    explanation=row["explanation"],
+                    improvement_tips=tips,
                 )
             )
             if is_skipped or row["score"] < 7:

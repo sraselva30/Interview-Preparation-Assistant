@@ -7,6 +7,8 @@ from pydantic import ValidationError
 
 from backend.config import get_settings
 from backend.schemas import (
+    BatchEvaluationResponse,
+    BatchQuestionEvaluation,
     GeneratedEvaluation,
     GeneratedQuestion,
     GeneratedQuestionList,
@@ -203,3 +205,86 @@ def evaluate_answer(
         validated.what_was_correct = []
 
     return validated
+
+
+def evaluate_questions_batch(
+    topic: str,
+    difficulty: str,
+    items: list[dict],
+) -> dict[int, BatchQuestionEvaluation]:
+    """Evaluate a small batch (1-4) of questions in a single Gemini request."""
+    client, _, eval_model_name = _create_client()
+
+    items_text = []
+    skipped_ids: set[int] = set()
+    expected_ids: set[int] = set()
+
+    for item in items:
+        qid = int(item["question_id"])
+        expected_ids.add(qid)
+        if item["is_skipped"]:
+            skipped_ids.add(qid)
+            ans_desc = "SKIPPED (score=0, what_was_correct=[], what_was_missing=['Question was skipped'])."
+        else:
+            ans_desc = f"Student Answer: {item['user_answer']}"
+        items_text.append(
+            f"- question_id: {qid} | type: {item['question_type']}\n"
+            f"  Question: {item['question_text']}\n"
+            f"  {ans_desc}"
+        )
+
+    prompt = (
+        f"Topic: {topic} | Difficulty: {difficulty}\n"
+        "Evaluate each item below by static review only (never execute code). "
+        "Keep feedback concise (max 2-3 short bullets per list, short model_answer, brief explanation). "
+        "Return one evaluation object per question_id.\n\n"
+        + "\n".join(items_text)
+    )
+
+    config = types.GenerateContentConfig(
+        response_mime_type="application/json",
+        response_schema=BatchEvaluationResponse,
+        temperature=0.3,
+        max_output_tokens=2200,
+        thinking_config=types.ThinkingConfig(thinking_budget=0),
+    )
+
+    response = _call_with_retry(
+        client=client,
+        model_name=eval_model_name,
+        contents=prompt,
+        config=config,
+        action_label="evaluating your answers",
+    )
+
+    raw_text = (response.text or "").strip()
+    if not raw_text:
+        raise LLMServiceError(
+            status_code=502,
+            message="The AI returned an empty evaluation. Please click Retry.",
+        )
+
+    try:
+        parsed_json = json.loads(raw_text)
+        validated = BatchEvaluationResponse.model_validate(parsed_json)
+    except (json.JSONDecodeError, ValidationError) as exc:
+        raise LLMServiceError(
+            status_code=502,
+            message="The AI returned invalid JSON for the batch evaluation. Please click Retry.",
+        ) from exc
+
+    by_id: dict[int, BatchQuestionEvaluation] = {}
+    for ev in validated.evaluations:
+        if ev.question_id in expected_ids:
+            if ev.question_id in skipped_ids:
+                ev.score = 0
+                ev.what_was_correct = []
+            by_id[ev.question_id] = ev
+
+    if len(by_id) != len(expected_ids):
+        raise LLMServiceError(
+            status_code=502,
+            message="The AI did not return evaluations for all questions in the batch. Please click Retry.",
+        )
+
+    return by_id

@@ -72,6 +72,46 @@ class SubmitAnswerRequest(BaseModel):
     skip: bool = False
 
 
+class SaveAnswerOut(BaseModel):
+    """Minimal confirmation returned when saving an answer (no score or model answer)."""
+
+    question_id: int
+    saved: bool
+    is_skipped: bool
+
+
+class EvaluateBatchRequest(BaseModel):
+    """Request to evaluate the next small batch of unevaluated questions."""
+
+    batch_size: int = Field(default=3, ge=1, le=4)
+
+
+class EvaluateBatchOut(BaseModel):
+    """Progress returned after evaluating a batch."""
+
+    evaluated_count: int
+    remaining_count: int
+    total_questions: int
+
+
+class BatchQuestionEvaluation(BaseModel):
+    """Single question evaluation inside a batch JSON response from the LLM."""
+
+    question_id: int
+    score: int = Field(ge=0, le=10)
+    what_was_correct: list[str]
+    what_was_missing: list[str]
+    model_answer: str = Field(min_length=5)
+    explanation: str = Field(min_length=5)
+    improvement_tips: list[str]
+
+
+class BatchEvaluationResponse(BaseModel):
+    """Structured JSON wrapper for batch evaluation from the LLM."""
+
+    evaluations: list[BatchQuestionEvaluation] = Field(min_length=1)
+
+
 class GeneratedEvaluation(BaseModel):
     """Structured JSON evaluation expected from the LLM."""
 
@@ -90,9 +130,14 @@ class QuestionSummaryItem(BaseModel):
     question_order: int
     question_type: QuestionType
     question_text: str
+    user_answer: str
     is_skipped: bool
     score: int
+    what_was_correct: list[str]
     what_was_missing: list[str]
+    model_answer: str
+    explanation: str
+    improvement_tips: list[str]
 
 
 class SessionSummaryOut(BaseModel):

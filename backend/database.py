@@ -67,9 +67,15 @@ def init_db() -> None:
                 model_answer TEXT NOT NULL DEFAULT '',
                 explanation TEXT NOT NULL DEFAULT '',
                 improvement_tips TEXT NOT NULL DEFAULT '[]',
+                is_evaluated INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL DEFAULT (datetime('now')),
                 FOREIGN KEY (question_id) REFERENCES questions(id) ON DELETE CASCADE,
                 FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
             );
             """
         )
+
+        # Safe migration for existing databases created before is_evaluated was added
+        cols = {row["name"] for row in conn.execute("PRAGMA table_info(answers)").fetchall()}
+        if "is_evaluated" not in cols:
+            conn.execute("ALTER TABLE answers ADD COLUMN is_evaluated INTEGER NOT NULL DEFAULT 1;")

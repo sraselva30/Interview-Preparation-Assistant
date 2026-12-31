@@ -188,6 +188,7 @@ def get_session(session_id: int) -> SessionOut:
                 q.question_text,
                 a.user_answer,
                 a.is_skipped,
+                a.is_evaluated,
                 a.score,
                 a.what_was_correct,
                 a.what_was_missing,
@@ -202,11 +203,13 @@ def get_session(session_id: int) -> SessionOut:
             (session_id,),
         ).fetchall()
 
+    is_completed = session_row["status"] == "completed"
     questions_out: list[QuestionOut] = []
     for row in rows:
-        has_submission = row["model_answer"] is not None
+        has_saved_answer = row["is_skipped"] is not None
+        # Never send model answers or evaluation details before the session is finished
         evaluation = None
-        if has_submission:
+        if is_completed and bool(row["is_evaluated"]):
             evaluation = EvaluationOut(
                 user_answer=row["user_answer"],
                 is_skipped=bool(row["is_skipped"]),
@@ -224,8 +227,8 @@ def get_session(session_id: int) -> SessionOut:
                 question_order=row["question_order"],
                 question_type=row["question_type"],
                 question_text=row["question_text"],
-                is_answered=has_submission and not bool(row["is_skipped"]),
-                is_skipped=has_submission and bool(row["is_skipped"]),
+                is_answered=has_saved_answer and not bool(row["is_skipped"]),
+                is_skipped=has_saved_answer and bool(row["is_skipped"]),
                 evaluation=evaluation,
             )
         )
