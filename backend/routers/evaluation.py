@@ -1,8 +1,9 @@
 import json
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
 from backend.database import db_session
 from backend.llm_service import evaluate_questions_batch
+from backend.routers.auth import get_current_user
 from backend.schemas import (
     EvaluateBatchOut,
     EvaluateBatchRequest,
@@ -10,6 +11,7 @@ from backend.schemas import (
     SaveAnswerOut,
     SessionSummaryOut,
     SubmitAnswerRequest,
+    UserOut,
 )
 
 router = APIRouter(prefix="/api/sessions", tags=["evaluation"])
@@ -20,6 +22,7 @@ def save_answer(
     session_id: int,
     question_id: int,
     payload: SubmitAnswerRequest,
+    current_user: UserOut = Depends(get_current_user),
 ) -> SaveAnswerOut:
     """Save the student's answer (or mark skipped) in SQLite without evaluating yet."""
     cleaned_answer = payload.user_answer.strip()
@@ -28,8 +31,8 @@ def save_answer(
 
     with db_session() as conn:
         session_row = conn.execute(
-            "SELECT id FROM sessions WHERE id = ?",
-            (session_id,),
+            "SELECT id FROM sessions WHERE id = ? AND user_id = ?",
+            (session_id, current_user.id),
         ).fetchone()
         if session_row is None:
             raise HTTPException(status_code=404, detail="Session not found.")
@@ -69,12 +72,13 @@ def save_answer(
 def evaluate_batch(
     session_id: int,
     payload: EvaluateBatchRequest,
+    current_user: UserOut = Depends(get_current_user),
 ) -> EvaluateBatchOut:
     """Evaluate the next batch (3-4) of unevaluated questions and save results to SQLite."""
     with db_session() as conn:
         session_row = conn.execute(
-            "SELECT id, topic, difficulty, num_questions FROM sessions WHERE id = ?",
-            (session_id,),
+            "SELECT id, topic, difficulty, num_questions FROM sessions WHERE id = ? AND user_id = ?",
+            (session_id, current_user.id),
         ).fetchone()
         if session_row is None:
             raise HTTPException(status_code=404, detail="Session not found.")
@@ -168,12 +172,15 @@ def evaluate_batch(
 
 
 @router.get("/{session_id}/summary", response_model=SessionSummaryOut)
-def get_session_summary(session_id: int) -> SessionSummaryOut:
+def get_session_summary(
+    session_id: int,
+    current_user: UserOut = Depends(get_current_user),
+) -> SessionSummaryOut:
     """Compute total score and weak areas, mark session completed, and return full breakdown."""
     with db_session() as conn:
         session_row = conn.execute(
-            "SELECT id, topic, difficulty, num_questions, max_score, status FROM sessions WHERE id = ?",
-            (session_id,),
+            "SELECT id, topic, difficulty, num_questions, max_score, status FROM sessions WHERE id = ? AND user_id = ?",
+            (session_id, current_user.id),
         ).fetchone()
         if session_row is None:
             raise HTTPException(status_code=404, detail="Session not found.")
@@ -184,6 +191,7 @@ def get_session_summary(session_id: int) -> SessionSummaryOut:
                 q.id AS question_id,
                 q.question_order,
                 q.question_type,
+                q.sub_concept,
                 q.question_text,
                 a.user_answer,
                 a.is_skipped,
@@ -213,6 +221,7 @@ def get_session_summary(session_id: int) -> SessionSummaryOut:
         percentage = round((total_score / max_score) * 100, 1) if max_score > 0 else 0.0
 
         weak_areas: list[str] = []
+        weak_sub_pairs: list[tuple[int, str]] = []
         question_items: list[QuestionSummaryItem] = []
 
         for row in rows:
@@ -226,6 +235,7 @@ def get_session_summary(session_id: int) -> SessionSummaryOut:
                     question_id=row["question_id"],
                     question_order=row["question_order"],
                     question_type=row["question_type"],
+                    sub_concept=row["sub_concept"],
                     question_text=row["question_text"],
                     user_answer=row["user_answer"],
                     is_skipped=is_skipped,
@@ -237,10 +247,17 @@ def get_session_summary(session_id: int) -> SessionSummaryOut:
                     improvement_tips=tips,
                 )
             )
+            if row["score"] < 6 and row["sub_concept"]:
+                weak_sub_pairs.append((row["score"], row["sub_concept"]))
             if is_skipped or row["score"] < 7:
                 for item in missing[:2]:
                     if item not in weak_areas:
                         weak_areas.append(item)
+
+        weak_sub_concepts: list[str] = []
+        for _, sc in sorted(weak_sub_pairs, key=lambda x: x[0]):
+            if sc not in weak_sub_concepts:
+                weak_sub_concepts.append(sc)
 
         if not weak_areas and percentage < 100:
             weak_areas.append("Minor details and edge cases — review the feedback tips.")
@@ -263,6 +280,7 @@ def get_session_summary(session_id: int) -> SessionSummaryOut:
         max_score=max_score,
         percentage=percentage,
         weak_areas=weak_areas,
+        weak_sub_concepts=weak_sub_concepts,
         questions=question_items,
         status="completed",
     )

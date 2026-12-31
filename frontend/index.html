@@ -20,23 +20,29 @@
           <h1>AI Interview Prep</h1>
           <p class="subtitle">Focused technical practice with instant AI review</p>
         </div>
-        <button
-          id="theme-toggle-btn"
-          type="button"
-          class="theme-toggle"
-          aria-label="Toggle dark mode"
-          title="Toggle light/dark theme"
-        >
-          <svg id="theme-icon-sun" class="icon-svg hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="4"></circle>
-            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
-          </svg>
-          <svg id="theme-icon-moon" class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-          </svg>
-        </button>
+        <div class="header-actions">
+          <div id="user-bar" class="user-bar hidden">
+            <span id="user-greeting" class="user-greeting"></span>
+            <button id="logout-btn" type="button" class="btn btn-secondary btn-sm">Logout</button>
+          </div>
+          <button
+            id="theme-toggle-btn"
+            type="button"
+            class="theme-toggle"
+            aria-label="Toggle dark mode"
+            title="Toggle light/dark theme"
+          >
+            <svg id="theme-icon-sun" class="icon-svg hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+            </svg>
+            <svg id="theme-icon-moon" class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+          </button>
+        </div>
       </div>
-      <nav class="nav-tabs" aria-label="Main navigation">
+      <nav id="main-nav" class="nav-tabs hidden" aria-label="Main navigation">
         <button id="nav-practice-btn" type="button" class="nav-tab active">Practice</button>
         <button id="nav-history-btn" type="button" class="nav-tab">History</button>
       </nav>
@@ -58,11 +64,61 @@
     </div>
 
     <main>
+      <!-- 0. AUTH VIEW (LOGIN / SIGN UP) -->
+      <section id="auth-view" class="card auth-card hidden">
+        <div class="auth-tabs" role="tablist">
+          <button id="auth-tab-login" type="button" class="nav-tab active" role="tab" aria-selected="true">
+            Log In
+          </button>
+          <button id="auth-tab-signup" type="button" class="nav-tab" role="tab" aria-selected="false">
+            Sign Up
+          </button>
+        </div>
+
+        <h2 id="auth-title">Welcome Back</h2>
+        <p id="auth-subtitle" class="subtitle">Log in to access your tests, scores, and weak topics.</p>
+
+        <form id="auth-form" class="form-grid auth-form">
+          <div id="auth-name-group" class="form-group hidden">
+            <label for="auth-name">Full Name</label>
+            <input id="auth-name" type="text" placeholder="Alex Student" autocomplete="name" />
+          </div>
+
+          <div class="form-group">
+            <label for="auth-email">Email</label>
+            <input id="auth-email" type="email" placeholder="you@example.com" autocomplete="email" required />
+          </div>
+
+          <div class="form-group">
+            <label for="auth-password">Password</label>
+            <input
+              id="auth-password"
+              type="password"
+              placeholder="At least 6 characters"
+              autocomplete="current-password"
+              required
+            />
+          </div>
+
+          <button id="auth-submit-btn" type="submit" class="btn btn-primary btn-lg btn-full">
+            Log In
+          </button>
+        </form>
+      </section>
+
       <!-- 1. HOME / SETUP VIEW -->
-      <section id="setup-view" class="card home-card">
+      <section id="setup-view" class="card home-card hidden">
         <div class="section-intro">
           <h2>Choose Your Practice Session</h2>
-          <p class="subtitle">Pick a topic, set the difficulty, and test your knowledge at your own pace.</p>
+          <p class="subtitle">Pick a topic or paste a job description to generate a tailored test.</p>
+          <div class="mode-tabs" role="tablist" aria-label="Practice mode">
+            <button id="mode-topic-btn" type="button" class="nav-tab active" role="tab" aria-selected="true">
+              Topic Mode
+            </button>
+            <button id="mode-jd-btn" type="button" class="nav-tab" role="tab" aria-selected="false">
+              Job Description Mode
+            </button>
+          </div>
         </div>
 
         <form id="setup-form" class="form-grid">
@@ -129,6 +185,52 @@
             <button type="submit" class="btn btn-primary btn-full btn-lg">Start Test</button>
           </div>
         </form>
+
+        <!-- JOB DESCRIPTION MODE PANEL -->
+        <div id="jd-panel" class="form-grid hidden">
+          <div class="form-group">
+            <div class="jd-label-row">
+              <label for="jd-textarea">Paste Job Description</label>
+              <span id="jd-char-count" class="char-count">0 / 6,000</span>
+            </div>
+            <textarea
+              id="jd-textarea"
+              rows="7"
+              maxlength="6000"
+              placeholder="Paste the role responsibilities and required technical skills here (50–6,000 characters)..."
+            ></textarea>
+            <p id="jd-validation" class="field-error hidden"></p>
+          </div>
+
+          <div class="form-group">
+            <label id="jd-difficulty-label">Difficulty</label>
+            <div id="jd-difficulty-pills" class="difficulty-pills" role="radiogroup" aria-labelledby="jd-difficulty-label">
+              <button type="button" class="pill-btn jd-pill" data-difficulty="Easy" role="radio" aria-checked="false">Easy</button>
+              <button type="button" class="pill-btn jd-pill active" data-difficulty="Medium" role="radio" aria-checked="true">Medium</button>
+              <button type="button" class="pill-btn jd-pill" data-difficulty="Hard" role="radio" aria-checked="false">Hard</button>
+            </div>
+          </div>
+
+          <button id="extract-skills-btn" type="button" class="btn btn-secondary btn-lg btn-full">
+            Extract Key Skills
+          </button>
+
+          <div id="jd-skills-step" class="jd-skills-step hidden">
+            <div class="form-group">
+              <label for="jd-job-title">Job Title (saved to History)</label>
+              <input id="jd-job-title" type="text" maxlength="120" placeholder="e.g., Backend Python Engineer" />
+            </div>
+
+            <div class="form-group">
+              <label>Extracted Key Skills (click &times; to remove any)</label>
+              <div id="jd-skills-list" class="chip-list"></div>
+            </div>
+
+            <button id="start-jd-test-btn" type="button" class="btn btn-primary btn-lg btn-full">
+              Start 10-Question Test
+            </button>
+          </div>
+        </div>
       </section>
 
       <!-- 2. TEST VIEW -->
@@ -210,6 +312,16 @@
         <div class="weak-callout">
           <h3>Areas to Improve</h3>
           <ul id="weak-areas-list"></ul>
+          <div id="summary-weak-sub-wrap" class="weak-sub-wrap">
+            <h4>Weak Sub-Concepts (&lt; 6/10)</h4>
+            <div id="summary-weak-chips" class="chip-list"></div>
+            <p id="summary-weak-empty" class="empty-inline hidden">
+              No sub-concepts scored below 6/10 in this test — great job!
+            </p>
+            <button id="practice-weak-result-btn" type="button" class="btn btn-primary hidden">
+              Practice Weak Topics (5 Questions)
+            </button>
+          </div>
         </div>
 
         <div class="feedback-block">
@@ -250,7 +362,19 @@
         </div>
 
         <div class="card">
-          <h2>Recent Weak Areas</h2>
+          <div class="weak-card-header">
+            <div>
+              <h2>Weak Sub-Concepts (&lt; 6/10)</h2>
+              <p class="subtitle">Sub-concepts from your saved tests where you scored below 6/10</p>
+            </div>
+            <button id="practice-weak-dashboard-btn" type="button" class="btn btn-primary hidden">
+              Practice Weak Topics (5 Questions)
+            </button>
+          </div>
+          <div id="dashboard-weak-chips" class="chip-list"></div>
+          <p id="dashboard-weak-empty" class="empty-state hidden">
+            No weak sub-concepts recorded yet. Complete a test — any sub-concept scored below 6/10 will appear here for focused practice!
+          </p>
           <ul id="dashboard-weak-areas" class="weak-list"></ul>
         </div>
 

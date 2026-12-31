@@ -33,9 +33,28 @@ def init_db() -> None:
     with db_session() as conn:
         conn.executescript(
             """
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                email TEXT NOT NULL UNIQUE,
+                password_hash TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS user_sessions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                token TEXT NOT NULL UNIQUE,
+                expires_at TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            );
+
             CREATE TABLE IF NOT EXISTS sessions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER,
                 topic TEXT NOT NULL,
+                job_title TEXT NOT NULL DEFAULT '',
                 difficulty TEXT NOT NULL,
                 num_questions INTEGER NOT NULL,
                 total_score REAL,
@@ -43,7 +62,8 @@ def init_db() -> None:
                 weak_areas TEXT,
                 status TEXT NOT NULL DEFAULT 'in_progress',
                 created_at TEXT NOT NULL DEFAULT (datetime('now')),
-                completed_at TEXT
+                completed_at TEXT,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
             );
 
             CREATE TABLE IF NOT EXISTS questions (
@@ -52,6 +72,7 @@ def init_db() -> None:
                 question_order INTEGER NOT NULL,
                 question_type TEXT NOT NULL,
                 question_text TEXT NOT NULL,
+                sub_concept TEXT NOT NULL DEFAULT '',
                 FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
             );
 
@@ -75,7 +96,17 @@ def init_db() -> None:
             """
         )
 
-        # Safe migration for existing databases created before is_evaluated was added
+        # Safe migrations for existing databases
+        s_cols = {row["name"] for row in conn.execute("PRAGMA table_info(sessions)").fetchall()}
+        if "user_id" not in s_cols:
+            conn.execute("ALTER TABLE sessions ADD COLUMN user_id INTEGER REFERENCES users(id) ON DELETE CASCADE;")
+        if "job_title" not in s_cols:
+            conn.execute("ALTER TABLE sessions ADD COLUMN job_title TEXT NOT NULL DEFAULT '';")
+
+        q_cols = {row["name"] for row in conn.execute("PRAGMA table_info(questions)").fetchall()}
+        if "sub_concept" not in q_cols:
+            conn.execute("ALTER TABLE questions ADD COLUMN sub_concept TEXT NOT NULL DEFAULT '';")
+
         cols = {row["name"] for row in conn.execute("PRAGMA table_info(answers)").fetchall()}
         if "is_evaluated" not in cols:
             conn.execute("ALTER TABLE answers ADD COLUMN is_evaluated INTEGER NOT NULL DEFAULT 1;")

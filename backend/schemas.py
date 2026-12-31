@@ -6,6 +6,29 @@ AllowedDifficulty = Literal["Easy", "Medium", "Hard"]
 QuestionType = Literal["theory", "coding"]
 
 
+class SignupRequest(BaseModel):
+    """Input payload for creating a new user account."""
+
+    name: str = Field(min_length=2, max_length=80)
+    email: str = Field(min_length=5, max_length=120)
+    password: str = Field(min_length=6, max_length=128)
+
+
+class LoginRequest(BaseModel):
+    """Input payload for logging in."""
+
+    email: str = Field(min_length=5, max_length=120)
+    password: str = Field(min_length=1, max_length=128)
+
+
+class UserOut(BaseModel):
+    """Safe user profile returned to the frontend (never includes password_hash)."""
+
+    id: int
+    name: str
+    email: str
+
+
 class CreateSessionRequest(BaseModel):
     """Input payload when a student starts a new interview session."""
 
@@ -18,6 +41,7 @@ class GeneratedQuestion(BaseModel):
     """Single question returned by the LLM and validated before saving."""
 
     question_type: QuestionType
+    sub_concept: str = Field(min_length=2, description="Short 2-4 word sub-concept tag")
     question_text: str = Field(min_length=10)
 
 
@@ -46,10 +70,33 @@ class QuestionOut(BaseModel):
     id: int
     question_order: int
     question_type: QuestionType
+    sub_concept: str = ""
     question_text: str
     is_answered: bool = False
     is_skipped: bool = False
     evaluation: Optional[EvaluationOut] = None
+
+
+class ExtractSkillsRequest(BaseModel):
+    """Input payload for extracting skills from a pasted job description."""
+
+    job_description: str = ""
+
+
+class ExtractedSkillsOut(BaseModel):
+    """Structured JSON returned by the LLM when extracting job skills."""
+
+    job_title: str = Field(min_length=2, max_length=120)
+    skills: list[str] = Field(min_length=1, max_length=15)
+
+
+class CreateJDSessionRequest(BaseModel):
+    """Input payload to start a 10-question test from extracted JD skills."""
+
+    job_title: str = Field(min_length=2, max_length=120)
+    skills: list[str] = Field(min_length=1, max_length=15)
+    difficulty: AllowedDifficulty
+    num_questions: int = Field(default=10, ge=1, le=10)
 
 
 class SessionOut(BaseModel):
@@ -57,6 +104,7 @@ class SessionOut(BaseModel):
 
     id: int
     topic: str
+    job_title: str = ""
     difficulty: str
     num_questions: int
     max_score: int
@@ -129,6 +177,7 @@ class QuestionSummaryItem(BaseModel):
     question_id: int
     question_order: int
     question_type: QuestionType
+    sub_concept: str = ""
     question_text: str
     user_answer: str
     is_skipped: bool
@@ -151,6 +200,7 @@ class SessionSummaryOut(BaseModel):
     max_score: int
     percentage: float
     weak_areas: list[str]
+    weak_sub_concepts: list[str] = []
     questions: list[QuestionSummaryItem]
     status: str
 
@@ -160,6 +210,7 @@ class SessionListItem(BaseModel):
 
     id: int
     topic: str
+    job_title: str = ""
     difficulty: str
     num_questions: int
     total_score: Optional[float] = None
@@ -177,6 +228,21 @@ class TopicStat(BaseModel):
     average_percentage: float
 
 
+class WeakSubConceptStat(BaseModel):
+    """A sub-concept where the student scored below 6/10."""
+
+    sub_concept: str
+    topic: str
+    lowest_score: int
+    occurrences: int
+
+
+class PracticeWeakRequest(BaseModel):
+    """Optional session_id to focus on weak sub-concepts from one test or all history."""
+
+    session_id: Optional[int] = None
+
+
 class DashboardStatsOut(BaseModel):
     """Overall practice statistics for the dashboard."""
 
@@ -185,3 +251,4 @@ class DashboardStatsOut(BaseModel):
     average_percentage: float
     topic_stats: list[TopicStat]
     recent_weak_areas: list[str]
+    weak_sub_concepts: list[WeakSubConceptStat] = []
