@@ -1,0 +1,142 @@
+from typing import Literal, Optional
+from pydantic import BaseModel, Field
+
+AllowedTopic = Literal["Java", "Python", "SQL", "HTML", "AI and Machine Learning"]
+AllowedDifficulty = Literal["Easy", "Medium", "Hard"]
+QuestionType = Literal["theory", "coding"]
+
+
+class CreateSessionRequest(BaseModel):
+    """Input payload when a student starts a new interview session."""
+
+    topic: AllowedTopic
+    difficulty: AllowedDifficulty
+    num_questions: int = Field(ge=1, le=10, description="Number of questions (1 to 10)")
+
+
+class GeneratedQuestion(BaseModel):
+    """Single question returned by the LLM and validated before saving."""
+
+    question_type: QuestionType
+    question_text: str = Field(min_length=10)
+
+
+class GeneratedQuestionList(BaseModel):
+    """Structured JSON wrapper expected from the LLM when generating questions."""
+
+    questions: list[GeneratedQuestion] = Field(min_length=1)
+
+
+class EvaluationOut(BaseModel):
+    """Feedback returned only after a question is submitted or skipped."""
+
+    user_answer: str
+    is_skipped: bool
+    score: int
+    what_was_correct: list[str]
+    what_was_missing: list[str]
+    model_answer: str
+    explanation: str
+    improvement_tips: list[str]
+
+
+class QuestionOut(BaseModel):
+    """Question data sent to the frontend (evaluation is None until submitted/skipped)."""
+
+    id: int
+    question_order: int
+    question_type: QuestionType
+    question_text: str
+    is_answered: bool = False
+    is_skipped: bool = False
+    evaluation: Optional[EvaluationOut] = None
+
+
+class SessionOut(BaseModel):
+    """Session details and its questions."""
+
+    id: int
+    topic: str
+    difficulty: str
+    num_questions: int
+    max_score: int
+    status: str
+    created_at: str
+    questions: list[QuestionOut]
+
+
+class SubmitAnswerRequest(BaseModel):
+    """Payload when a student submits an answer or skips a question."""
+
+    user_answer: str = ""
+    skip: bool = False
+
+
+class GeneratedEvaluation(BaseModel):
+    """Structured JSON evaluation expected from the LLM."""
+
+    score: int = Field(ge=0, le=10)
+    what_was_correct: list[str]
+    what_was_missing: list[str]
+    model_answer: str = Field(min_length=5)
+    explanation: str = Field(min_length=5)
+    improvement_tips: list[str]
+
+
+class QuestionSummaryItem(BaseModel):
+    """Per-question breakdown shown on the session summary."""
+
+    question_id: int
+    question_order: int
+    question_type: QuestionType
+    question_text: str
+    is_skipped: bool
+    score: int
+    what_was_missing: list[str]
+
+
+class SessionSummaryOut(BaseModel):
+    """Final summary for a completed interview session."""
+
+    session_id: int
+    topic: str
+    difficulty: str
+    num_questions: int
+    total_score: float
+    max_score: int
+    percentage: float
+    weak_areas: list[str]
+    questions: list[QuestionSummaryItem]
+    status: str
+
+
+class SessionListItem(BaseModel):
+    """Compact session row for the history list."""
+
+    id: int
+    topic: str
+    difficulty: str
+    num_questions: int
+    total_score: Optional[float] = None
+    max_score: int
+    status: str
+    created_at: str
+    completed_at: Optional[str] = None
+
+
+class TopicStat(BaseModel):
+    """Aggregated performance for a single topic."""
+
+    topic: str
+    sessions_count: int
+    average_percentage: float
+
+
+class DashboardStatsOut(BaseModel):
+    """Overall practice statistics for the dashboard."""
+
+    total_sessions: int
+    completed_sessions: int
+    average_percentage: float
+    topic_stats: list[TopicStat]
+    recent_weak_areas: list[str]

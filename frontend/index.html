@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Interview Preparation Assistant</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand">
+        <h1>AI Interview Preparation Assistant</h1>
+        <p class="subtitle">Practice technical theory &amp; coding questions with instant AI review</p>
+      </div>
+      <nav class="nav-tabs" aria-label="Main navigation">
+        <button id="nav-practice-btn" type="button" class="nav-tab active">Practice</button>
+        <button id="nav-history-btn" type="button" class="nav-tab">History &amp; Dashboard</button>
+      </nav>
+    </header>
+
+    <!-- Global error banner -->
+    <div id="error-banner" class="alert alert-error hidden" role="alert">
+      <span id="error-message"></span>
+      <div class="alert-actions">
+        <button id="error-retry-btn" type="button" class="btn btn-retry hidden">Retry</button>
+        <button id="error-close" type="button" class="btn-icon" aria-label="Dismiss error">&times;</button>
+      </div>
+    </div>
+
+    <!-- Loading overlay -->
+    <div id="loading-overlay" class="loading-overlay hidden" aria-live="polite">
+      <div class="spinner"></div>
+      <p id="loading-text">Thinking...</p>
+    </div>
+
+    <main>
+      <!-- 1. SETUP VIEW -->
+      <section id="setup-view" class="card">
+        <h2>Start a Practice Session</h2>
+        <form id="setup-form" class="form-grid">
+          <div class="form-group">
+            <label for="topic-select">Topic</label>
+            <select id="topic-select" required>
+              <option value="Python">Python</option>
+              <option value="Java">Java</option>
+              <option value="SQL">SQL</option>
+              <option value="HTML">HTML</option>
+              <option value="AI and Machine Learning">AI and Machine Learning</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="difficulty-select">Difficulty</label>
+            <select id="difficulty-select" required>
+              <option value="Easy">Easy</option>
+              <option value="Medium" selected>Medium</option>
+              <option value="Hard">Hard</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="num-questions-input">Number of Questions (1–10)</label>
+            <input id="num-questions-input" type="number" min="1" max="10" value="3" required />
+          </div>
+
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary btn-full">Start Interview</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- 2. INTERVIEW / QUESTION VIEW -->
+      <section id="quiz-view" class="hidden">
+        <div class="card">
+          <div class="quiz-meta">
+            <span id="progress-label" class="badge badge-neutral">Question 1 of 3</span>
+            <div class="badge-group">
+              <span id="session-topic-badge" class="badge badge-info">Python</span>
+              <span id="session-difficulty-badge" class="badge badge-info">Medium</span>
+              <span id="question-type-badge" class="badge badge-type">theory</span>
+            </div>
+          </div>
+
+          <h2 id="question-text" class="question-text"></h2>
+
+          <div id="answer-section">
+            <label for="answer-input" class="sr-only">Your Answer</label>
+            <textarea
+              id="answer-input"
+              rows="7"
+              placeholder="Type your answer or code here..."
+            ></textarea>
+            <p id="inline-validation" class="field-error hidden"></p>
+
+            <div class="button-row">
+              <button id="submit-answer-btn" type="button" class="btn btn-primary">
+                Submit Answer
+              </button>
+              <button id="skip-question-btn" type="button" class="btn btn-secondary">
+                Skip Question
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Feedback Card (hidden until user submits or skips) -->
+        <div id="feedback-card" class="card feedback-card hidden">
+          <div class="feedback-header">
+            <h3>AI Evaluation</h3>
+            <span id="score-badge" class="score-pill">0 / 10</span>
+          </div>
+
+          <div class="feedback-grid">
+            <div class="feedback-block">
+              <h4 class="text-success">What Was Correct</h4>
+              <ul id="correct-list"></ul>
+            </div>
+
+            <div class="feedback-block">
+              <h4 class="text-warning">What Was Missing</h4>
+              <ul id="missing-list"></ul>
+            </div>
+          </div>
+
+          <div class="feedback-block">
+            <h4>Model Answer</h4>
+            <pre id="model-answer-box" class="model-answer"></pre>
+          </div>
+
+          <div class="feedback-block">
+            <h4>Explanation</h4>
+            <p id="explanation-text"></p>
+          </div>
+
+          <div class="feedback-block">
+            <h4>Improvement Tips</h4>
+            <ul id="tips-list"></ul>
+          </div>
+
+          <div class="button-row right">
+            <button id="next-question-btn" type="button" class="btn btn-primary">
+              Next Question
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. SUMMARY VIEW -->
+      <section id="summary-view" class="card hidden">
+        <div class="summary-header">
+          <div>
+            <h2>Session Summary</h2>
+            <p id="summary-meta" class="subtitle"></p>
+          </div>
+          <div class="total-score-box">
+            <span id="summary-score" class="big-score">0 / 0</span>
+            <span id="summary-percentage" class="percentage-label">0%</span>
+          </div>
+        </div>
+
+        <div class="feedback-block">
+          <h4>Areas to Improve</h4>
+          <ul id="weak-areas-list"></ul>
+        </div>
+
+        <div class="feedback-block">
+          <h4>Question Breakdown</h4>
+          <div id="summary-breakdown" class="breakdown-list"></div>
+        </div>
+
+        <div class="button-row">
+          <button id="new-session-btn" type="button" class="btn btn-primary btn-full">
+            Start New Interview
+          </button>
+        </div>
+      </section>
+
+      <!-- 4. HISTORY & DASHBOARD VIEW -->
+      <section id="history-view" class="hidden">
+        <div class="stats-grid">
+          <div class="card stat-card">
+            <span class="stat-label">Total Sessions</span>
+            <span id="stat-total-sessions" class="stat-value">0</span>
+          </div>
+          <div class="card stat-card">
+            <span class="stat-label">Completed</span>
+            <span id="stat-completed-sessions" class="stat-value">0</span>
+          </div>
+          <div class="card stat-card">
+            <span class="stat-label">Average Score</span>
+            <span id="stat-avg-score" class="stat-value">0%</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Topic Performance</h2>
+          <div id="topic-stats-list" class="topic-stats-list"></div>
+        </div>
+
+        <div class="card">
+          <h2>Recent Weak Areas</h2>
+          <ul id="dashboard-weak-areas" class="weak-list"></ul>
+        </div>
+
+        <div class="card">
+          <h2>Past Sessions</h2>
+          <div id="history-list" class="history-list"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

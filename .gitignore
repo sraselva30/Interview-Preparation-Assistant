@@ -1,0 +1,13 @@
+# Secrets
+.env
+
+# SQLite database
+*.db
+*.sqlite
+*.sqlite3
+
+# Python cache & virtual environment
+__pycache__/
+*.pyc
+.venv/
+venv/

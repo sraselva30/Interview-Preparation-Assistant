@@ -1,0 +1,205 @@
+import json
+import time
+from google import genai
+from google.genai import errors as genai_errors
+from google.genai import types
+from pydantic import ValidationError
+
+from backend.config import get_settings
+from backend.schemas import (
+    GeneratedEvaluation,
+    GeneratedQuestion,
+    GeneratedQuestionList,
+)
+
+RETRYABLE_STATUS_CODES = {503, 504}
+MAX_RETRIES = 2
+
+
+class LLMServiceError(Exception):
+    """Clean error raised when the LLM call fails, times out, or returns invalid JSON."""
+
+    def __init__(self, status_code: int, message: str) -> None:
+        self.status_code = status_code
+        self.message = message
+        super().__init__(message)
+
+
+def _create_client() -> tuple[genai.Client, str, str]:
+    """Create a Gemini client using the API key from .env."""
+    settings = get_settings()
+    if not settings.gemini_api_key or settings.gemini_api_key == "your_gemini_api_key_here":
+        raise LLMServiceError(
+            status_code=500,
+            message="GEMINI_API_KEY is missing or still set to the placeholder in .env.",
+        )
+
+    client = genai.Client(
+        api_key=settings.gemini_api_key,
+        http_options=types.HttpOptions(timeout=settings.llm_timeout_seconds * 1000),
+    )
+    return client, settings.gemini_model, settings.gemini_eval_model
+
+
+def _call_with_retry(
+    client: genai.Client,
+    model_name: str,
+    contents: str,
+    config: types.GenerateContentConfig,
+    action_label: str,
+):
+    """Call Gemini with up to 2 retries and short backoff on 503/504 or timeout errors."""
+    last_error: Exception | None = None
+
+    for attempt in range(MAX_RETRIES + 1):
+        try:
+            return client.models.generate_content(
+                model=model_name,
+                contents=contents,
+                config=config,
+            )
+        except TimeoutError as exc:
+            last_error = exc
+            if attempt < MAX_RETRIES:
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            raise LLMServiceError(
+                status_code=504,
+                message=f"The AI service timed out while {action_label}. Please click Retry.",
+            ) from exc
+        except genai_errors.APIError as exc:
+            last_error = exc
+            if exc.code in RETRYABLE_STATUS_CODES and attempt < MAX_RETRIES:
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            status = 504 if exc.code == 504 else 502
+            raise LLMServiceError(
+                status_code=status,
+                message=f"AI API error ({exc.code}) while {action_label}. Please click Retry.",
+            ) from exc
+        except Exception as exc:
+            raise LLMServiceError(
+                status_code=502,
+                message=f"Unexpected error while {action_label}. Please click Retry.",
+            ) from exc
+
+    raise LLMServiceError(
+        status_code=502,
+        message=f"Could not complete request while {action_label}.",
+    ) from last_error
+
+
+def generate_questions(topic: str, difficulty: str, num_questions: int) -> list[GeneratedQuestion]:
+    """Generate all interview questions in a single Gemini request and validate the JSON."""
+    client, model_name, _ = _create_client()
+
+    prompt = (
+        f"Generate {num_questions} {difficulty} {topic} interview questions (mix of 'theory' and 'coding'). "
+        "Keep each question concise, self-contained, and without answers or hints."
+    )
+
+    config = types.GenerateContentConfig(
+        response_mime_type="application/json",
+        response_schema=GeneratedQuestionList,
+        temperature=0.7,
+        max_output_tokens=1200,
+        thinking_config=types.ThinkingConfig(thinking_budget=0),
+    )
+
+    response = _call_with_retry(
+        client=client,
+        model_name=model_name,
+        contents=prompt,
+        config=config,
+        action_label="generating questions",
+    )
+
+    raw_text = (response.text or "").strip()
+    if not raw_text:
+        raise LLMServiceError(
+            status_code=502,
+            message="The AI returned an empty response. Please try again.",
+        )
+
+    try:
+        parsed_json = json.loads(raw_text)
+        validated = GeneratedQuestionList.model_validate(parsed_json)
+    except (json.JSONDecodeError, ValidationError) as exc:
+        raise LLMServiceError(
+            status_code=502,
+            message="The AI returned invalid JSON that did not match the expected format. Please try again.",
+        ) from exc
+
+    questions = validated.questions[:num_questions]
+    if len(questions) < num_questions:
+        raise LLMServiceError(
+            status_code=502,
+            message=(
+                f"Expected {num_questions} questions from the AI, but received only "
+                f"{len(questions)}. Please try again."
+            ),
+        )
+
+    return questions
+
+
+def evaluate_answer(
+    topic: str,
+    difficulty: str,
+    question_type: str,
+    question_text: str,
+    user_answer: str,
+    is_skipped: bool,
+) -> GeneratedEvaluation:
+    """Review the student's answer (never executing code) using the fast eval model."""
+    client, _, eval_model_name = _create_client()
+
+    if is_skipped:
+        answer_part = "Student SKIPPED. Set score=0, what_was_correct=[], what_was_missing=['Question was skipped']."
+    else:
+        answer_part = f"Answer:\n{user_answer}\nScore 0-10 by static review only (never execute code)."
+
+    prompt = (
+        f"Topic: {topic} | Difficulty: {difficulty} | Type: {question_type}\n"
+        f"Question: {question_text}\n"
+        f"{answer_part}\n"
+        "Be concise: max 2-3 short bullets per list, short model_answer, and brief explanation."
+    )
+
+    config = types.GenerateContentConfig(
+        response_mime_type="application/json",
+        response_schema=GeneratedEvaluation,
+        temperature=0.3,
+        max_output_tokens=900,
+        thinking_config=types.ThinkingConfig(thinking_budget=0),
+    )
+
+    response = _call_with_retry(
+        client=client,
+        model_name=eval_model_name,
+        contents=prompt,
+        config=config,
+        action_label="evaluating your answer",
+    )
+
+    raw_text = (response.text or "").strip()
+    if not raw_text:
+        raise LLMServiceError(
+            status_code=502,
+            message="The AI returned an empty evaluation. Please click Retry.",
+        )
+
+    try:
+        parsed_json = json.loads(raw_text)
+        validated = GeneratedEvaluation.model_validate(parsed_json)
+    except (json.JSONDecodeError, ValidationError) as exc:
+        raise LLMServiceError(
+            status_code=502,
+            message="The AI returned invalid JSON for the evaluation. Please click Retry.",
+        ) from exc
+
+    if is_skipped:
+        validated.score = 0
+        validated.what_was_correct = []
+
+    return validated
